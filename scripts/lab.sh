@@ -46,20 +46,13 @@ case "$1" in
     ;;
   bootstrap)
     check_context
-    if [[ -f .state/local/mirror.cid ]]; then
-      mirror=$(<.state/local/mirror.cid)
-      [[ $mirror =~ ^[0-9a-f]{64}$ && $(docker inspect --format '{{.Name}}' "$mirror") == /np-flux-gke-mirror ]]
-      docker start "$mirror" >/dev/null
-      echo "Using the existing local Git mirror and its Terraform bootstrap"
-      kubectl -n flux-system get gitrepository flux-system
-      exit 0
-    fi
+    infra_rev=2df17bf8fd1696fa46d96abb63b7ec062f2e7037
     if [[ ! -d .state/infra/.git ]]; then
       git clone https://github.com/vladtara/gke-infrastructure.git .state/infra
-      git -C .state/infra checkout --detach 2df17bf8fd1696fa46d96abb63b7ec062f2e7037
+      git -C .state/infra checkout --detach "$infra_rev"
     fi
     cd .state/infra
-    [[ $(git rev-parse HEAD) == 2df17bf8fd1696fa46d96abb63b7ec062f2e7037 && -z $(git status --porcelain) ]] ||
+    [[ $(git rev-parse HEAD) == "$infra_rev" && -z $(git status --porcelain) ]] ||
       { echo "Check the pinned infrastructure checkout" >&2; exit 1; }
     export FLUX_TARGET=kind KIND_KUBECONFIG="$KUBECONFIG"
     rune flux-plan
@@ -81,13 +74,6 @@ case "$1" in
     tf init -input=false -lockfile=readonly
     [[ $(tf output -raw context) == kind-np-flux-gke ]]
     tf destroy -auto-approve -input=false
-    if [[ -f .state/local/mirror.cid ]]; then
-      mirror=$(<.state/local/mirror.cid)
-      if [[ $mirror =~ ^[0-9a-f]{64}$ && $(docker inspect --format '{{.Name}}' "$mirror") == /np-flux-gke-mirror ]]; then
-        docker rm -f "$mirror"
-      fi
-      mv .state/local ".state/retired-$(date +%s)"
-    fi
     if [[ -d .state/infra/.state/flux/kind ]]; then
       mv .state/infra/.state/flux/kind ".state/flux-retired-$(date +%s)"
     fi

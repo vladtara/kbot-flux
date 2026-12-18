@@ -6,20 +6,10 @@ git_revision() {
   timeout 30 git ls-remote --exit-code "https://github.com/vladtara/$1.git" "refs/heads/$2" | cut -f1
 }
 raw_chart() {
-  if [[ -f .state/local/mirror.cid ]]; then
-    git -C .state/local/repos/app.git show "$rev:labs/kbot-cicd/helm/$1"
-    return
-  fi
   curl --retry 3 --max-time 30 -fsSL "https://raw.githubusercontent.com/vladtara/nProject/$rev/labs/kbot-cicd/helm/$1"
 }
-if [[ -f .state/local/mirror.cid ]]; then
-  echo "Testing local Git mirrors. No GitHub Actions or GHCR publication is implied."
-  rev=$(git -C .state/local/repos/app.git rev-parse develop)
-  root=$(git -C .state/local/repos/gitops.git rev-parse main)
-else
-  rev=$(git_revision nProject develop)
-  root=$(git_revision kbot-flux main)
-fi
+rev=$(git_revision nProject develop)
+root=$(git_revision kbot-flux main)
 values=$(raw_chart values.yaml)
 version=$(raw_chart Chart.yaml | awk '/^appVersion:/ {gsub(/"/,"",$2); print $2}')
 tag=$(awk '/^  tag:/ {gsub(/"/,"",$2); print $2}' <<<"$values")
@@ -35,16 +25,22 @@ ready() {
 }
 converged() {
   local k
+  fluxns get gitrepository flux-system -o json | jq -e --arg rev "main@sha1:$root" '
+    .spec.url == "https://github.com/vladtara/kbot-flux.git" and
+    .status.artifact.revision == $rev and any(.status.conditions[]?; .type=="Ready" and .status=="True")
+  ' >/dev/null || return 1
   for k in flux-system releases-crds releases-apps; do
     fluxns get kustomization "$k" -o json | ready lastAppliedRevision "main@sha1:$root" || return 1
   done
   bot get gitrepository kbot -o json | jq -e --arg rev "develop@sha1:$rev" '
+    .spec.url == "https://github.com/vladtara/nProject.git" and
     .status.artifact.revision == $rev and any(.status.conditions[]?; .type=="Ready" and .status=="True")
   ' >/dev/null || return 1
   bot get helmchart np-kbot-kbot -o json |
     ready observedSourceArtifactRevision "develop@sha1:$rev" || return 1
-  bot get helmrelease kbot -o json | jq -e --arg sha "${rev:0:12}" '
+  bot get helmrelease kbot -o json | jq -e --arg version "$version" --arg sha "${rev:0:12}" '
     .status.observedGeneration == .metadata.generation and
+    .status.history[0].appVersion == $version and
     (.status.history[0].chartVersion | endswith($sha)) and
     any(.status.conditions[]?; .type=="Ready" and .status=="True")
   ' >/dev/null || return 1

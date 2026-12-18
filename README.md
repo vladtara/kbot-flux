@@ -4,7 +4,13 @@
 · [Інфраструктура GKE](https://github.com/vladtara/gke-infrastructure)
 · [Helm chart](https://github.com/vladtara/nProject/tree/develop/labs/kbot-cicd/helm)
 
-Цей репозиторій задає бажаний стан кластера. Terraform використовує
+Цей репозиторій задає бажаний стан kbot. [GitRepository та HelmRelease](releases/apps/kbot.yaml)
+доставляють перевірений образ у Kubernetes. [Terraform](https://github.com/vladtara/gke-infrastructure/tree/main/flux)
+встановлює Flux після створення кластера.
+
+## Bootstrap
+
+Terraform використовує
 `fluxcd/flux` і `flux_bootstrap_git`. Для кожного середовища провайдер
 генерує `clusters/<target>/flux-system/`. Коренева Kustomization завантажує
 два етапи з `releases/`. Джерело уроку 7.4 — `week7/4.txt`, рядки 107–110
@@ -13,11 +19,12 @@
 ## Як оновлюється бот
 
 1. Push коду у `nProject/develop` запускає [GitHub Actions](https://github.com/vladtara/nProject/actions/workflows/kbot-cicd.yml).
-2. CI тестує бот, публікує Linux amd64 образ у GHCR, перевіряє його та
+2. CI тестує бота, публікує образ для Linux amd64 у GHCR, перевіряє його та
    фіксує appVersion, тег і контрольну суму в Helm chart.
 3. GitRepository `kbot` відстежує `develop`. Завдяки
    [reconcileStrategy: Revision](https://fluxcd.io/flux/components/source/helmcharts/#reconcile-strategy)
-   зміна values запускає нове узгодження навіть при незмінній версії чарту.
+   Flux перевіряє кожен коміт. Перший коміт змінює код. Другий оновлює
+   Helm values, тож Pod отримує новий образ після публікації в GHCR.
 4. HelmRelease оновлює Deployment у `np-kbot`. Цей кластер використовує
    лише Flux. Окремий тест Argo CD попередньої роботи має власний кластер.
 
@@ -29,6 +36,8 @@
 та виконати `rune check` можна без прав на запис.
 
 ```bash
+git clone https://github.com/vladtara/kbot-flux.git
+cd kbot-flux
 rune analyze
 rune check
 rune plan
@@ -53,10 +62,9 @@ develop. CI випустить новий образ. Для ручної пов
 
 ## Повторення тесту через GitHub
 
-Для нового стенда потрібні опубліковані `vladtara/kbot-flux` у гілці
-`main` і коміт `2df17bf` у `vladtara/gke-infrastructure`. Тестовий стенд
-із локальним дзеркалом повторно використовує свій bootstrap до `rune destroy`.
-Для чистого запуску з GitHub спочатку завершіть цей локальний тест.
+Rune завантажує [конфігурацію з фіксованого коміту](https://github.com/vladtara/gke-infrastructure/commit/2df17bf8fd1696fa46d96abb63b7ec062f2e7037)
+у `.state/infra`. Провайдер бере токен з `gh auth token` для запису bootstrap
+у `vladtara/kbot-flux`. Обидва GitRepository читаються через публічний HTTPS.
 
 1. Запустіть `rune run` у GitOps-репозиторії, перевірте стартову версію.
    Після bootstrap виконайте `git pull --ff-only` для отримання згенерованих
@@ -66,5 +74,5 @@ develop. CI випустить новий образ. Для ручної пов
 3. Дочекайтеся завершення job `promote` у Kbot CI/CD. Після її коміту
    запустіть `rune verify` у GitOps-репозиторії. Перевірка чекає новий SHA
    до семи хвилин. Порівняйте Git revision, image ID та відповідь бота.
-4. Для GKE виконайте кроки з розділу «Flux для kbot» в README
-   інфраструктурного репозиторію після перевірки локальної інсталяції.
+4. Для GKE після локального тесту виконайте [інструкцію для GKE](https://github.com/vladtara/gke-infrastructure#flux-для-kbot).
+   Після тестування видаліть інсталяцію Flux і кластер, щоб зупинити витрати на GKE.
