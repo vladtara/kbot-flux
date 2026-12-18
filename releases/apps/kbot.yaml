@@ -1,0 +1,37 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: kbot
+spec:
+  interval: 30s
+  timeout: 1m
+  url: https://github.com/vladtara/nProject.git
+  ref:
+    branch: develop
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kbot
+spec:
+  releaseName: kbot
+  serviceAccountName: kbot-installer
+  interval: 1m
+  timeout: 3m
+  chart:
+    spec:
+      chart: ./labs/kbot-cicd/helm
+      sourceRef:
+        kind: GitRepository
+        name: kbot
+      reconcileStrategy: Revision
+      interval: 30s
+  install:
+    remediation:
+      retries: 2
+  upgrade:
+    remediation:
+      retries: 2
+      strategy: rollback
+  driftDetection:
+    mode: enabled

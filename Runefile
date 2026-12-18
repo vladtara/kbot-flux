@@ -1,0 +1,37 @@
+# Validate the GitOps resources without starting a cluster.
+offline:
+    bash scripts/lab.sh offline
+
+# Check shell syntax, Kustomize and the OpenTofu root.
+check: offline
+    bash scripts/lab.sh check
+
+# Preview changes for the lab cluster only.
+plan: check
+    bash scripts/lab.sh plan
+
+# Create or reuse the dedicated kind node.
+cluster: plan
+    bash scripts/lab.sh cluster
+
+# Bootstrap the reviewed GitOps repository on the dedicated kind node.
+run: cluster
+    bash scripts/lab.sh bootstrap
+    bash scripts/lab.sh verify
+
+# Inspect Flux and the bot deployment.
+status:
+    bash scripts/lab.sh status
+
+# Request immediate reconciliation.
+sync:
+    bash scripts/lab.sh sync
+
+# Compare desired and live versions and run the bot smoke test.
+verify:
+    bash scripts/lab.sh verify
+
+# Remove only this lab cluster, retaining Git history.
+[confirm]
+destroy:
+    bash scripts/lab.sh destroy
